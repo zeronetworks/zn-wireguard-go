@@ -32,6 +32,13 @@ const (
 	// 4-byte address family header and delivers through the control socket,
 	// so Read and Write below need no adjustment.
 	utunOptEnableNetif = 20 /* #define UTUN_OPT_ENABLE_NETIF 20 */
+
+	// UTUN_OPT_ENABLE_FLOWSWITCH marks the interface's flowswitch netagent as a
+	// nexus provider and listener, which is how a NetworkExtension VPN's utun
+	// presents itself. Unlike the option above it must be set after connect, and
+	// it returns ENOENT unless the netif attach already created a flowswitch
+	// agent. Needs no root.
+	utunOptEnableFlowswitch = 19 /* #define UTUN_OPT_ENABLE_FLOWSWITCH 19 */
 )
 
 type NativeTun struct {
@@ -157,6 +164,12 @@ func CreateTUN(name string, mtu int) (Device, error) {
 	if err != nil {
 		unix.Close(fd)
 		return nil, err
+	}
+
+	err = unix.SetsockoptInt(fd, sysprotoControl, utunOptEnableFlowswitch, 1)
+	if err != nil {
+		unix.Close(fd)
+		return nil, fmt.Errorf("failed to enable flowswitch netagent on utun: %w", err)
 	}
 
 	err = unix.SetNonblock(fd, true)
